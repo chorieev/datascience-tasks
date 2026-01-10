@@ -1,0 +1,3 @@
+"""
+Uzbek Sentiment Classification package.
+"""
