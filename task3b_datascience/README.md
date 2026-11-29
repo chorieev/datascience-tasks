@@ -19,10 +19,14 @@ task3b_datascience/
 
 ## How to Run
 
-1. Open `notebooks/eda_storyteller.ipynb`
-2. Run cells top-to-bottom
+From inside `task3b_datascience/`:
+
+```bash
+jupyter nbconvert --to notebook --execute --inplace notebooks/eda_storyteller.ipynb
+```
 
 ## Notes
 
-- The notebook uses the Titanic dataset via `seaborn.load_dataset("titanic")` for a fully reproducible submission.
+- The notebook uses the Titanic dataset via `seaborn.load_dataset("titanic")`, which is downloaded on first use (internet connection needed).
+- Missing values are shown as their own "missing" category in the categorical plots.
 - If you have your own CSV, replace the load cell with `pd.read_csv(...)` and update the target/column names used in plots.
