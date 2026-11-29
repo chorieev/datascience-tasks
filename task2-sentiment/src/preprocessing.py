@@ -1,7 +1,8 @@
 import re
 
-# Normalize different apostrophe-like characters to a single apostrophe '
-APOSTROPHES = r"[’ʻʼ`´ʽʾ]"
+# Normalize apostrophe-like characters used in Uzbek Latin (o‘, g‘, ’) to a single '
+# Includes U+2018/U+2019 (typographic quotes), U+02BB/U+02BC (modifier letters), backtick, acute, prime.
+APOSTROPHES = r"[‘’‛ʻʼʽʾ`´′]"
 
 url_re = re.compile(r"(https?://\S+|www\.\S+)", re.IGNORECASE)
 email_re = re.compile(r"\b[\w\.-]+@[\w\.-]+\.\w+\b")
@@ -9,12 +10,21 @@ num_re = re.compile(r"\b\d+(?:[\.,]\d+)?\b")
 multi_space = re.compile(r"\s+")
 rep_punct = re.compile(r"([!?.,])\1{1,}")
 
-# Small, practical emoji lexicons for sentiment signal
-pos_emo = set("😀😃😄😁😆😊😍🤩🙂😉👍❤️❤💖💗💙💚💛💜✨🎉")
-neg_emo = set("😡😠😞😟😢😭👎💔😤😣😖😫😩")
+# Invisible emoji modifiers: variation selectors, zero-width joiner, skin-tone modifiers.
+# They are removed first so they can never be mistaken for a sentiment emoji themselves.
+emoji_modifiers = re.compile(r"[︎️‍\U0001F3FB-\U0001F3FF]")
+
+# Small, practical emoji lexicons for sentiment signal (single code points only)
+POS_EMOJIS = ["😀", "😃", "😄", "😁", "😆", "😊", "😍", "🤩", "🙂", "😉", "👍",
+              "❤", "💖", "💗", "💙", "💚", "💛", "💜", "✨", "🎉", "👏", "🔥"]
+NEG_EMOJIS = ["😡", "😠", "😞", "😟", "😢", "😭", "👎", "💔", "😤", "😣", "😖", "😫", "😩"]
+pos_emo = frozenset(POS_EMOJIS)
+neg_emo = frozenset(NEG_EMOJIS)
+
 
 def normalize_emojis(text: str) -> str:
     """Replace common emojis with EMO_POS / EMO_NEG tokens."""
+    text = emoji_modifiers.sub("", text)
     out = []
     for ch in text:
         if ch in pos_emo:
@@ -24,6 +34,7 @@ def normalize_emojis(text: str) -> str:
         else:
             out.append(ch)
     return "".join(out)
+
 
 def clean_uzbek(text: str) -> str:
     """
