@@ -1,11 +1,10 @@
 """
 Feature Engineering utilities for Task 3A (Option A: Data Cleaning Champion).
 
-Creates business-relevant features:
+Creates derived features:
 - age_group: binned age
-- income_level: quantile-based income tier
-- family_size: example derived feature for Titanic dataset
-- customer_value: simple composite score (income * spending_score)
+- family_size: siblings/spouses + parents/children + the passenger
+- log_column: log(1 + x) transform for right-skewed values such as fare
 """
 
 from __future__ import annotations
@@ -30,20 +29,6 @@ def add_age_group(
     return out
 
 
-def add_income_level(
-    df: pd.DataFrame,
-    income_col: str = "annual_income",
-    new_col: str = "income_level",
-    q: int = 3
-) -> pd.DataFrame:
-    """
-    Create an income tier using quantiles. Works best when income is continuous.
-    """
-    out = df.copy()
-    out[new_col] = pd.qcut(out[income_col], q=q, labels=[f"Tier{i+1}" for i in range(q)])
-    return out
-
-
 def add_family_size(
     df: pd.DataFrame,
     sibsp_col: str = "sibsp",
@@ -58,15 +43,12 @@ def add_family_size(
     return out
 
 
-def add_customer_value(
-    df: pd.DataFrame,
-    income_col: str = "annual_income",
-    spending_col: str = "spending_score",
-    new_col: str = "customer_value"
-) -> pd.DataFrame:
+
+def log_column(df: pd.DataFrame, column: str, new_col: str = None) -> pd.DataFrame:
     """
-    Create a simple composite score; scale factor to keep values readable.
+    Add log(1 + x) of a non-negative, right-skewed column. Keeps extreme but genuine values
+    (e.g. first-class fares) while reducing their leverage in linear models.
     """
     out = df.copy()
-    out[new_col] = (out[income_col] * out[spending_col]) / 100000.0
+    out[new_col or f"log_{column}"] = np.log1p(out[column])
     return out

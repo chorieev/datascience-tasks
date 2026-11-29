@@ -1,18 +1,24 @@
-# Task 3A – Option A: Data Cleaning Champion
+# Task 3A – Data Cleaning Champion
 
-This project demonstrates end-to-end data cleaning on a messy dataset:
-- Missing value handling
-- Outlier detection and treatment (IQR method)
-- Feature engineering (useful derived fields)
-- Clear explanations and intermediate checks in a notebook
+End-to-end data cleaning on a messy dataset (Titanic), where every decision is justified by the data
+instead of one default rule:
+
+- **Missing values, decided per column:** `deck` (~77% missing) is dropped rather than invented;
+  `age` is imputed with the median of each sex × class group; the two missing ports use the mode;
+  `alive` is removed because it duplicates the target `survived` (target leakage).
+- **Outliers:** high fares are genuine first-class prices, so they are **flagged, not deleted or clipped**,
+  and a `log_fare` feature reduces their leverage in models.
+- **Feature engineering:** `age_group`, `family_size`, `log_fare`.
 
 ## Structure
 
 ```
 task3a_datascience/
 ├── src/
-│   ├── data_cleaning.py
-│   └── feature_engineering.py
+│   ├── data_cleaning.py        # missing-value summary, sparse-column drop, group/simple imputation, IQR outliers
+│   └── feature_engineering.py  # age_group, family_size, log transform
+├── tests/
+│   └── test_data_cleaning.py
 ├── notebooks/
 │   └── data_cleaning_champion.ipynb
 └── README.md
@@ -20,10 +26,12 @@ task3a_datascience/
 
 ## How to Run
 
-1. Open `notebooks/data_cleaning_champion.ipynb`
-2. Run cells top-to-bottom
+From inside `task3a_datascience/`:
 
-## Notes
+```bash
+jupyter nbconvert --to notebook --execute --inplace notebooks/data_cleaning_champion.ipynb
+python -m pytest tests
+```
 
-- The notebook uses the Titanic dataset via `seaborn.load_dataset("titanic")` for a fully reproducible submission.
-- If you have your own CSV, replace the load cell with `pd.read_csv(...)` and adjust column names in the config cell.
+The notebook loads Titanic with `seaborn.load_dataset("titanic")`, which downloads it on first use
+(internet connection needed). To use your own CSV, replace the load cell with `pd.read_csv(...)`.
