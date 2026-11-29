@@ -1,21 +1,33 @@
 import argparse
+from functools import lru_cache
+from typing import List
+
 import joblib
 
 from .config import MODEL_PATH
 from .preprocessing import clean_uzbek
 
-def predict_sentiment(text: str) -> str:
-    model = joblib.load(MODEL_PATH)
-    text_clean = clean_uzbek(text)
-    return model.predict([text_clean])[0]
 
-def main():
+@lru_cache(maxsize=1)
+def load_model():
+    """Load the trained pipeline once and reuse it."""
+    return joblib.load(MODEL_PATH)
+
+
+def predict_sentiment(texts: List[str]) -> List[str]:
+    model = load_model()
+    return list(model.predict([clean_uzbek(t) for t in texts]))
+
+
+def main() -> None:
     parser = argparse.ArgumentParser(description="Uzbek sentiment inference")
-    parser.add_argument("--text", type=str, required=True, help="Uzbek text to classify")
+    parser.add_argument("--text", type=str, nargs="+", required=True,
+                        help="One or more Uzbek texts to classify")
     args = parser.parse_args()
 
-    label = predict_sentiment(args.text)
-    print(label)
+    for text, label in zip(args.text, predict_sentiment(args.text)):
+        print(f"{label}\t{text}")
+
 
 if __name__ == "__main__":
     main()

@@ -1,146 +1,136 @@
-# Uzbek Speech-to-Text – Audio Preprocessing (Task 1)
+# Task 1 – Audio Preprocessing for Uzbek Speech-to-Text
 
 ## Overview
 
-This project implements an end-to-end audio preprocessing pipeline for training an Uzbek Speech-to-Text (STT) system.  
-The pipeline takes raw, long, noisy, multi-speaker recordings and converts them into short, clean, training-ready speech segments with structured metadata.
+An audio preprocessing pipeline that turns long, noisy, unsegmented Uzbek recordings into short,
+clean, training-ready speech segments with structured metadata, for training speech-to-text (STT) models.
 
-Important: This task does NOT perform transcription.  
-Only audio segmentation and quality filtering are performed.
+This task covers audio segmentation and quality filtering only; transcription is out of scope.
 
 ---
 
 ## What the pipeline does
 
-For each raw audio file:
+For each raw recording:
 
-1. Loads audio and converts it to mono
-2. Resamples to 16 kHz
-3. Removes long silences using WebRTC Voice Activity Detection
-4. Falls back to librosa silence splitting if VAD fails
-5. Splits speech into 3–20 second segments
-6. Filters out very quiet or invalid segments
-7. Saves each segment as a WAV file
-8. Writes metadata for every segment
+1. Decodes the audio (any ffmpeg format), converts it to **mono** and resamples to **16 kHz**
+2. Detects speech with **WebRTC VAD** (30 ms frames); falls back to librosa energy splitting if VAD finds nothing
+3. **Smooths** the VAD output: pads speech by 300 ms and merges pauses shorter than 300 ms,
+   so a single quiet frame does not cut a sentence and word edges are not clipped
+4. Splits long speech regions into **equal-length 3–20 s segments**, moving each cut to the
+   **quietest point within ±1 s** so cuts land in pauses, not mid-word
+5. Drops near-silent segments (RMS gate)
+6. Estimates **SNR** per segment against the recording's noise floor (non-speech frames)
+7. Saves every segment as a WAV file and writes one row per segment to `metadata.csv`
+
+Several files or whole folders can be processed in one run.
 
 ---
 
 ## Output format
 
-After running the pipeline, you get:
-
+```
 dataset/
 ├── audio/
 │   ├── <uuid>.wav
-│   ├── <uuid>.wav
 │   └── ...
 └── metadata.csv
-
-### metadata.csv columns
+```
 
 | Column | Description |
 |--------|-------------|
 | file_name | Name of the saved audio segment |
+| source_file | Recording the segment came from |
 | duration_sec | Length of the segment in seconds |
-| start_time | Start position in original audio (seconds) |
-| end_time | End position in original audio (seconds) |
-| snr_estimate | Heuristic signal-to-noise ratio in dB (optional) |
+| start_time | Start position in the source recording (seconds) |
+| end_time | End position in the source recording (seconds) |
+| snr_estimate | Estimated signal-to-noise ratio in dB |
 
 ---
 
 ## Why 16 kHz and mono?
 
-16 kHz is the standard for most speech recognition models because it:
-- Captures all important speech frequencies
-- Reduces compute and storage compared to 44.1/48 kHz
-
-Mono is used because speech recognition models expect a single audio channel and it avoids stereo mismatch issues.
+16 kHz is the standard for most speech recognition models: it keeps the frequency band that matters
+for speech while cutting compute and storage compared with 44.1/48 kHz. Mono avoids channel mismatch,
+since STT models expect a single channel.
 
 ---
 
 ## Project structure
 
-task1_audio/
+```
+task1-audio/
 ├── src/
-│   ├── preprocess.py
-│   ├── utils.py
-│   ├── config.py
-│   └── __init__.py
+│   ├── preprocess.py      # pipeline + CLI (audio I/O, VAD)
+│   ├── segmentation.py    # pure-numpy logic: VAD smoothing, splitting, SNR (unit-tested)
+│   ├── utils.py           # normalisation, RMS quality gate
+│   └── config.py          # all tunable parameters
+├── tests/
+│   ├── test_segmentation.py
+│   └── test_pipeline.py   # end-to-end run with audio I/O and VAD mocked
 ├── notebooks/
 │   └── 01_audio_preprocessing_report.ipynb
 └── README.md
+```
 
 ---
 
-## Installation
+## Setup
 
-Python 3.9+ recommended.
+Install the shared environment from the repository root (see the main README), plus `ffmpeg`
+for `.mp3` / `.m4a` files:
 
-Install dependencies:
-
-pip install -r requirements.txt
-
-You may also need ffmpeg installed for m4a or mp3 files (required by pydub).
+- **Mac:** `brew install ffmpeg`
+- **Linux:** `sudo apt install ffmpeg`
+- **Windows:** install from https://ffmpeg.org and add it to PATH
 
 ---
 
 ## Running the pipeline
 
-From inside the task1_audio directory:
+From inside `task1-audio/`:
+
 ```bash
-python -m src.preprocess --input "W-T Germany.m4a" --outdir dataset/audio --meta dataset/metadata.csv
+# one file
+python -m src.preprocess --input "path/to/recording.m4a" --outdir dataset/audio --meta dataset/metadata.csv
+
+# a whole folder (and/or several files)
+python -m src.preprocess --input raw_audio/ --outdir dataset/audio --meta dataset/metadata.csv
 ```
-This will:
-- Save all WAV segments into dataset/audio/
-- Write dataset/metadata.csv
+
+Run the tests:
+
+```bash
+python -m pytest tests
+```
 
 ---
 
 ## Configuration
 
-All tunable parameters are in:
+All parameters live in `src/config.py` and can be overridden from the CLI (`--help`):
 
-src/config.py
-
-Key parameters:
-- TARGET_SR – sample rate
-- MIN_SEG_SEC, MAX_SEG_SEC – segment length bounds
-- VAD_AGGRESSIVENESS – silence removal strength
-- LIBROSA_TOP_DB – fallback silence detection
-- RMS_THRESHOLD – filter very quiet segments
-- SNR_FRAME_MS – SNR estimation frame size
+- `TARGET_SR` – sample rate
+- `MIN_SEG_SEC`, `MAX_SEG_SEC` – segment length bounds
+- `VAD_AGGRESSIVENESS`, `VAD_FRAME_MS` – WebRTC VAD controls
+- `VAD_PADDING_FRAMES`, `VAD_MIN_GAP_FRAMES` – VAD smoothing
+- `CUT_SEARCH_SEC` – how far a cut may move to find a pause
+- `LIBROSA_TOP_DB` – fallback silence detection
+- `RMS_THRESHOLD` – filter very quiet segments
+- `SNR_FRAME_MS` – frame size for the SNR fallback heuristic
 
 ---
 
 ## Notebook report
 
-The notebook:
-
-notebooks/01_audio_preprocessing_report.ipynb
-
-Contains:
-- Design explanation
-- Pipeline walkthrough
-- Example run
-- Dataset statistics and visualizations
-- Limitations and next steps
+`notebooks/01_audio_preprocessing_report.ipynb` explains the design choices, runs the pipeline on your
+recordings and shows segment duration and SNR distributions. Raw recordings are not included in this
+repository, so set `INPUT_AUDIO` to your own file(s) before running it.
 
 ---
 
 ## Limitations
 
-This preprocessing pipeline intentionally does NOT include:
-- Transcription
-- Speaker diarization
-- Text alignment
-
-It is designed to produce clean, well-segmented audio suitable for later acoustic model training.
-
----
-
-## Typical use case
-
-This pipeline prepares raw Uzbek audio for:
-- CTC-based ASR models
-- Whisper-style encoders
-- wav2vec / HuBERT / self-supervised speech models
+The pipeline intentionally does **not** include transcription, speaker diarization or text alignment.
+It produces clean, well-segmented audio for later acoustic-model training (CTC-based ASR,
+Whisper-style encoders, wav2vec 2.0 / HuBERT).
