@@ -1,129 +1,71 @@
-# Uzbek NLP & Speech Tasks — Submission Overview
+# Uzbek NLP & Speech — Applied Machine Learning Tasks
 
-This repository contains solutions for three applied machine learning tasks:
+Three applied ML / data tasks built around Uzbek language data:
 
-- **Task 1 — Audio Data Preprocessing for Uzbek Speech-to-Text**
-- **Task 2 — Uzbek Sentiment Classification**
-- **Task 3 — General Data Science Skills (EDA or Data Cleaning)**
+| Task | What it does | Highlights |
+|---|---|---|
+| [**Task 1 — Audio preprocessing for Uzbek STT**](task1-audio/) | Turns long, noisy recordings into clean 3–20 s speech segments + metadata for speech-to-text training | WebRTC VAD with smoothing, cuts placed in pauses, SNR vs. noise floor, multi-file CLI, unit + end-to-end tests |
+| [**Task 2 — Uzbek sentiment classification**](task2-sentiment/) | Classifies 352k Uzbek product reviews as positive / neutral / negative | De-duplication, leak-free train/val/test protocol, macro-F1 model selection, error analysis, CLI inference |
+| [**Task 3 — Data cleaning & EDA**](task3a_datascience/) | Cleaning ([3A](task3a_datascience/)) and exploratory analysis ([3B](task3b_datascience/)) on the Titanic dataset | Per-column missing-value decisions, leakage removal, outlier handling with justification |
 
-Each task is implemented in its own folder with:
-- `src/` — reusable code
-- `notebooks/` — a short report and demonstration
-- `README.md` — task-specific instructions
+## Key result — Task 2 (held-out test set)
 
-A single shared Python environment is used for all tasks via the root `requirements.txt`.
+| Model | Macro-F1 | Accuracy |
+|---|---|---|
+| Majority-class baseline | 0.278 | 0.717 |
+| **Char TF-IDF + logistic regression** | **0.673** | **0.868** |
+
+Macro-F1 is the main metric because ~77% of reviews are positive. Model and regularisation were chosen
+on a validation set; the test set was used once. Details and error analysis are in the
+[Task 2 notebook](task2-sentiment/notebooks/01_exploration_and_results.ipynb).
 
 ---
 
-## Repository Structure
+## Repository structure
 
 ```
-your-submission/
-├── task1_audio/
-│   ├── src/
-│   ├── notebooks/
-│   └── README.md
-├── task2_sentiment/
-│   ├── src/
-│   ├── notebooks/
-│   └── README.md
-├── task3_datascience/
-│   ├── src/
-│   ├── notebooks/
-│   └── README.md
+.
+├── task1-audio/            # src/, tests/, notebooks/, README.md
+├── task2-sentiment/        # data/, models/, src/, tests/, notebooks/, README.md
+├── task3a_datascience/     # src/, tests/, notebooks/, README.md
+├── task3b_datascience/     # src/, notebooks/, README.md
 ├── requirements.txt
 └── README.md
 ```
 
----
-
-## Environment Setup (All Tasks)
-
-### 1) Create and activate a virtual environment (recommended)
-
-From the project root:
+## Setup
 
 ```bash
 python -m venv venv
-```
-
-Activate:
-
-**Windows**
-```bash
-venv\Scripts\activate
-```
-
-**Mac / Linux**
-```bash
-source venv/bin/activate
-```
-
----
-
-### 2) Install Python dependencies
-
-```bash
+# Windows: venv\Scripts\activate      Mac / Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
----
+Task 1 also needs `ffmpeg` for `.mp3` / `.m4a` files (see [Task 1 README](task1-audio/README.md)).
 
-## Task 1 — Audio Data Preprocessing (Uzbek STT)
+## Running
 
-### Goal
-Convert long, noisy, unsegmented Uzbek audio into short, clean speech segments for training speech-to-text models.
-
-The pipeline:
-- Converts audio to **mono**
-- Resamples to **16 kHz**
-- Removes silence using **WebRTC VAD** (with librosa fallback)
-- Splits into **3–20 second** segments
-- Filters low-quality segments (RMS threshold)
-- Saves audio segments and `metadata.csv` with timestamps and SNR estimate
-
-### System dependency (ffmpeg)
-
-For `.mp3` or `.m4a` audio files, `ffmpeg` must be installed:
-
-- **Mac:** `brew install ffmpeg`
-- **Linux:** `sudo apt install ffmpeg`
-- **Windows:** install from https://ffmpeg.org and add to PATH
-
-Verify:
-```bash
-ffmpeg -version
-```
-
-### Run Task 1
-
-From the project root:
+Each task is run from inside its own folder:
 
 ```bash
-cd task1_audio
-python -m src.preprocess --input "<YOUR_AUDIO_FILE>" --outdir dataset/audio --meta dataset/metadata.csv
+# Task 1 – segment recordings
+cd task1-audio
+python -m src.preprocess --input path/to/recordings/ --outdir dataset/audio --meta dataset/metadata.csv
+
+# Task 2 – train, evaluate, predict
+cd task2-sentiment
+python -m src.train
+python -m src.infer --text "Xizmat juda zo'r edi"
+
+# Task 3 – notebooks
+cd task3a_datascience
+jupyter nbconvert --to notebook --execute --inplace notebooks/data_cleaning_champion.ipynb
 ```
 
----
-
-## Task 2 — Uzbek Sentiment Classification
-
-From the project root:
+## Tests
 
 ```bash
-cd task2_sentiment
+cd task1-audio && python -m pytest tests && cd ..
+cd task2-sentiment && python -m pytest tests && cd ..
+cd task3a_datascience && python -m pytest tests && cd ..
 ```
-
-Follow instructions in `task2_sentiment/README.md`.
-
----
-
-## Task 3 — General Data Science Skills
-
-From the project root:
-
-```bash
-cd task3_datascience
-```
-
-Follow instructions in `task3_datascience/README.md`.

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Environments
+venv/
+.venv/
+env/
+
+# Task 1 inputs/outputs (raw recordings and generated segments are not versioned)
+task1-audio/raw_audio/
+task1-audio/dataset/
+*.wav
+*.mp3
+*.m4a
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
