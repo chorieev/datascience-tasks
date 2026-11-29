@@ -1,131 +1,103 @@
 # Task 2 – Uzbek Sentiment Classification
 
 ## Overview
-This project implements a complete sentiment classification pipeline for Uzbek text.
-The system classifies user feedback into three categories:
+A sentiment classification pipeline for Uzbek product/service reviews with three classes:
+**positive**, **neutral**, **negative**. It covers Uzbek-specific text cleaning, de-duplication,
+a leak-free train/validation/test protocol, model selection, error analysis and a CLI for inference.
 
-- **Positive**
-- **Neutral**
-- **Negative**
+## Results (held-out test set, 23,253 reviews)
 
-The model is trained using a labeled dataset of Uzbek product/service reviews and can
-predict sentiment for new, unseen Uzbek sentences.
+| Model | Macro-F1 | Accuracy | F1 positive | F1 neutral | F1 negative |
+|---|---|---|---|---|---|
+| Majority-class baseline | 0.278 | 0.717 | 0.835 | 0.000 | 0.000 |
+| **Char TF-IDF (3–5) + logistic regression** | **0.673** | **0.868** | **0.934** | **0.268** | **0.816** |
+
+- **Macro-F1 is the main metric.** The data is ~77% positive, so accuracy rewards ignoring the minority classes.
+- **Neutral is the hard class.** Many reviews mix praise and criticism ("yaxshi ekan, lekin juda kichkina"),
+  and star ratings are a noisy proxy for text sentiment. See the notebook's error analysis.
+- Full metrics are saved to `models/metrics.json`.
 
 ---
 
 ## Dataset
-The dataset file is:
-
-data/uzbek_sentiment_train.csv
-
-
-It contains:
+`data/uzbek_sentiment_train.csv` — 352,151 reviews with columns:
 - `normalized_review_text` – Uzbek user feedback
 - `rating` – one of {excellent, good, fair, poor, very poor}
 
-The ratings are mapped to sentiment classes as follows:
+| Rating | Sentiment |
+|---|---|
+| excellent, good | positive |
+| fair | neutral |
+| poor, very poor | negative |
 
-| Rating      | Sentiment |
-|-------------|-----------|
-| excellent   | positive  |
-| good        | positive  |
-| fair        | neutral   |
-| poor        | negative  |
-| very poor   | negative  |
-
----
-
-## Project Structure
-
-task2_sentiment/
-├── data/
-│ └── uzbek_sentiment_train.csv
-├── models/
-│ └── best_model.joblib
-├── notebooks/
-│ └── 01_exploration_and_results.ipynb
-├── src/
-│ ├── config.py
-│ ├── preprocessing.py
-│ ├── utils.py
-│ ├── train.py
-│ ├── evaluate.py
-│ └── infer.py
-└── README.md
-
+**De-duplication:** reviews are very short (median 4 words) and 117k rows are exact duplicates
+("super", "ajoyib", "zo'r"...). Without removing them, ~30% of test reviews also appear in training
+and the score is inflated. Duplicates are collapsed and 1,968 texts that appear with conflicting
+labels are dropped, which leaves 232,525 unique reviews.
 
 ---
 
-## Text Preprocessing
-The Uzbek text is cleaned using:
-- Apostrophe normalization (`o‘`, `oʻ`, `o'` → `'`)
-- Emoji conversion to sentiment tokens (`EMO_POS`, `EMO_NEG`)
-- URL, email, and number normalization
-- Punctuation and whitespace normalization
+## Evaluation protocol
+1. Clean text → map ratings → de-duplicate.
+2. Stratified split: **80% train / 10% validation / 10% test**.
+3. Model selection on **validation** with macro-F1 (2 models × 3 regularisation strengths + baseline).
+4. Refit the winner on train + validation; evaluate **once** on test.
 
-This improves consistency and model generalization.
-
----
-
-## Feature Engineering
-TF-IDF vectorization is used to convert text into numerical features.
-
-Two representations are tested:
-1. **Word-level TF-IDF (1–2 grams)** – captures sentiment phrases.
-2. **Character-level TF-IDF (3–5 grams)** – robust to spelling and apostrophe variations.
-
----
+## Text preprocessing
+- Lowercasing and apostrophe normalisation (`o‘`, `oʻ`, `o’`, `` o` `` → `o'`)
+- Emoji → sentiment tokens (`EMO_POS`, `EMO_NEG`); invisible emoji modifiers (variation selectors, skin tones) removed first
+- URL, e-mail and number placeholders
+- Repeated punctuation and whitespace collapsed
 
 ## Models
-Two different models are trained:
 
 | Model | Features | Classifier |
-|------|--------|------------|
-| Model A | Word TF-IDF | Linear margin classifier (hinge loss) |
-| Model B | Character TF-IDF | Logistic classifier (log-loss) |
+|---|---|---|
+| A | word TF-IDF, 1–2 grams | linear SVM (SGD, hinge loss) |
+| B | character TF-IDF, 3–5 grams within word boundaries | logistic regression (SGD, log loss) |
 
-Class imbalance is handled using `class_weight="balanced"`.
-
----
-
-## Evaluation Metrics
-The following required metrics are computed:
-
-- **Accuracy**
-- **Precision (positive class)**
-- **Recall (positive class)**
-- **F1-score (positive class)**
-- **Confusion Matrix**
-
-Results for both models are printed during training and compared.
+Both use `class_weight="balanced"` and sub-linear TF scaling. Model B won on validation: character
+n-grams handle the very inconsistent spelling of Uzbek reviews (*zor / zo'r / zur*, *yaxshi / yahshi*).
 
 ---
 
-## Training
-To train the models and save the best one:
+## Project structure
 
-```bash
-python -m src.train
 ```
-This will generate:
+task2-sentiment/
+├── data/uzbek_sentiment_train.csv
+├── models/
+│   ├── best_model.joblib       # trained pipeline (scikit-learn version pinned in requirements.txt)
+│   └── metrics.json            # validation grid + test metrics
+├── notebooks/01_exploration_and_results.ipynb
+├── src/
+│   ├── config.py               # paths, split sizes, selection metric, label mapping
+│   ├── preprocessing.py        # Uzbek text cleaning
+│   ├── utils.py                # loading, de-duplication, splits
+│   ├── evaluate.py             # metrics
+│   ├── train.py                # training / model selection CLI
+│   └── infer.py                # inference CLI
+├── tests/
+└── README.md
+```
 
-models/best_model.joblib
-
-## Inference
-
-To predict sentiment for a new Uzbek sentence:
+## Usage
+From inside `task2-sentiment/`:
 
 ```bash
-python -m src.infer --text "Xizmat juda zo'r edi"
+python -m src.train                      # ~1-2 min on a laptop; writes models/ (model + metrics)
+python -m src.infer --text "Xizmat juda zo'r edi" "Umuman yoqmadi, juda yomon"
+python -m pytest tests                   # unit tests
 ```
 
 Example output:
-positive
+```
+positive	Xizmat juda zo'r edi
+negative	Umuman yoqmadi, juda yomon
+```
 
-## Error Analysis
-
-Error analysis is performed in the notebook using confusion matrices and misclassified
-examples to identify difficult cases such as:
- - neutral vs positive ambiguity
- - mixed sentiment sentences
- - short or vague feedback
+## Next steps
+- Tune per-class decision thresholds on validation to improve the neutral class
+- Treat the 5-level rating as an ordinal target instead of collapsing to 3 classes
+- Fine-tune a multilingual transformer (e.g. XLM-R) and compare under the same protocol
+- Manually relabel a sample to measure how much of the remaining error is label noise

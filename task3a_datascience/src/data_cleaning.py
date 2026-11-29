@@ -2,7 +2,7 @@
 Data Cleaning utilities for Task 3A (Option A: Data Cleaning Champion).
 
 This module provides:
-- Missing value handling
+- Missing value summary, dropping mostly-empty columns, group-wise and simple imputation
 - Outlier detection using IQR
 - Outlier treatment (clip or median replacement)
 """
@@ -32,6 +32,30 @@ def missing_summary(df: pd.DataFrame) -> pd.DataFrame:
         "missing_count": df.isna().sum(),
         "missing_pct": (df.isna().mean() * 100).round(2)
     }).sort_values("missing_pct", ascending=False)
+    return out
+
+
+def drop_sparse_columns(df: pd.DataFrame, max_missing_pct: float = 50.0) -> Tuple[pd.DataFrame, list]:
+    """
+    Drop columns whose share of missing values exceeds max_missing_pct.
+
+    Filling a column that is mostly empty (e.g. Titanic `deck`, ~77% missing) with its mode
+    invents data and creates a fake dominant category; dropping it is the honest choice.
+    Returns the new frame and the list of dropped columns.
+    """
+    pct = df.isna().mean() * 100
+    to_drop = pct[pct > max_missing_pct].index.tolist()
+    return df.drop(columns=to_drop), to_drop
+
+
+def fill_by_group_median(df: pd.DataFrame, column: str, group_cols: list) -> pd.DataFrame:
+    """
+    Impute a numeric column with the median of its group (e.g. age by sex and class),
+    falling back to the overall median for groups that have no observed values.
+    """
+    out = df.copy()
+    group_median = out.groupby(group_cols, observed=True)[column].transform("median")
+    out[column] = out[column].fillna(group_median).fillna(out[column].median())
     return out
 
 
